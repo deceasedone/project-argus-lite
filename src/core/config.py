@@ -2,19 +2,86 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from typing import Optional
 
 class Settings(BaseSettings):
-    # LLM Provider Toggle (e.g., "openai", "groq", or "gemini")
-    # Groq is recommended for higher rate limits and better free tier
-    LLM_PROVIDER: str = "groq"
-    MODEL_NAME: str = "llama-3.1-8b-instant"
-    
+    # Primary LLM provider and the model it uses.
+    # Supported: "gemini", "nvidia", "openrouter", "openai".
+    #
+    # Groq was removed: its free tier ended. The code path is gone rather than
+    # left dormant -- a provider you cannot test is a provider that rots.
+    LLM_PROVIDER: str = "gemini"
+    MODEL_NAME: str = "gemini-flash-lite-latest"
+
+    # Models used when a provider is picked up as a FALLBACK rather than as the
+    # primary. The primary provider always uses MODEL_NAME above.
+    #
+    # Gemini uses the "-latest" alias deliberately: Google repoints it as models
+    # are superseded, so this link never rots. NVIDIA and OpenRouter pin ids,
+    # so preflight() validates them against each provider's live catalogue at
+    # startup and substitutes a working one if they have been retired.
+    GEMINI_MODEL: str = "gemini-flash-lite-latest"
+    NVIDIA_MODEL: str = "nvidia/nemotron-3.5-lightning-30b-a3b"
+    # "openrouter/free" is an auto-router across OpenRouter's free pool rather
+    # than a single model, which makes it the rot-resistant choice there.
+    OPENROUTER_MODEL: str = "openrouter/free"
+    OPENAI_MODEL: str = "gpt-4o-mini"
+
+    # NVIDIA NIM and OpenRouter both speak the OpenAI wire format, so they run
+    # through ChatOpenAI with a different base_url -- no extra dependency.
+    NVIDIA_BASE_URL: str = "https://integrate.api.nvidia.com/v1"
+    OPENROUTER_BASE_URL: str = "https://openrouter.ai/api/v1"
+
+    # Optional OpenRouter attribution headers. Harmless if left blank.
+    OPENROUTER_SITE_URL: Optional[str] = None
+    OPENROUTER_APP_NAME: Optional[str] = "Project Argus Lite"
+
     # API Keys
-    OPENAI_API_KEY: Optional[str] = None
     GEMINI_API_KEY: Optional[str] = None
-    GROQ_API_KEY: Optional[str] = None
+    NVIDIA_API_KEY: Optional[str] = None
+    OPENROUTER_API_KEY: Optional[str] = None
+    OPENAI_API_KEY: Optional[str] = None
     TAVILY_API_KEY: Optional[str] = None
 
-    # Load from the .env file
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
+    # Cap on planner -> researcher -> reviewer loops. Shared by BOTH engines so
+    # neither can spin until LangGraph's recursion limit trips.
+    MAX_REVISIONS: int = 2
+
+    # --- Article grounding (RAG over user-supplied URLs) ------------------- #
+    # The user pastes article links alongside their query. Those pages are
+    # fetched, chunked and embedded into a PER-RUN in-memory index, retrieved
+    # into the Researcher's prompt, then discarded when the run ends.
+    #
+    # Per-run on purpose: a research engine's value is live information, so a
+    # persistent corpus would go stale and start contradicting the product.
+    RAG_ENABLED: bool = True
+    RAG_MAX_SOURCES: int = 5
+    RAG_CHUNK_WORDS: int = 250
+    # Hard ceiling on chunks embedded per run. One Wikipedia article alone
+    # produced 58 chunks in testing, and Gemini's free embedding tier limits
+    # TOKENS per minute -- enough to 429 on a single large article. Sources are
+    # sampled evenly so every article is represented rather than the first one
+    # consuming the whole budget.
+    RAG_MAX_CHUNKS: int = 24
+    # Passages injected per research step. Higher means more grounding and a
+    # bigger prompt; 4 x 250 words is a comfortable budget alongside search hits.
+    RAG_TOP_K: int = 4
+    # Cosine floor for a passage to be worth injecting. Gemini similarity is
+    # compressed and high, so this rejects only clearly-unrelated chunks.
+    RAG_MIN_SCORE: float = 0.55
+    # "basic" is faster and cheaper; "advanced" digs harder on awkward pages.
+    RAG_EXTRACT_DEPTH: str = "basic"
+
+    EMBEDDING_MODEL: str = "gemini-embedding-001"
+    # 768 rather than the model's native 3072: an eighth of the storage and
+    # matmul cost, and the index re-normalises truncated vectors (Gemini only
+    # normalises at full dimensionality).
+    EMBEDDING_DIM: int = 768
+
+    # Load from the .env file. `extra="ignore"` so an unrecognised key in .env
+    # (or in a hosting dashboard) doesn't crash startup.
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
 
 # Instantiate the settings object so it can be imported across the app
 settings = Settings()
