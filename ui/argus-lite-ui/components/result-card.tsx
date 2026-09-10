@@ -3,8 +3,9 @@
 import ReactMarkdown from 'react-markdown'
 import remarkGfm     from 'remark-gfm'
 import { type EngineResult, type EngineType } from '@/lib/api'
+import SourcesPanel from '@/components/sources-panel'
 import { cn } from '@/lib/utils'
-import { CheckCircle2, Zap, Clock, RotateCcw } from 'lucide-react'
+import { CheckCircle2, Zap, Clock, RotateCcw, Link2 as LinkIcon } from 'lucide-react'
 
 const accentMap = {
   research: {
@@ -56,6 +57,14 @@ export default function ResultCard({
             {result.iterations} iteration{result.iterations !== 1 ? 's' : ''}
           </div>
 
+          {/* Sources consulted */}
+          {result.sources?.length > 0 && (
+            <div className="flex items-center gap-1.5 px-3 py-1 rounded-full font-mono text-[10px] border border-ae-border text-ae-dim">
+              <LinkIcon className="w-2.5 h-2.5" />
+              {result.sources.length} source{result.sources.length !== 1 ? 's' : ''}
+            </div>
+          )}
+
           {/* Reading time */}
           <div className="flex items-center gap-1.5 px-3 py-1 rounded-full font-mono text-[10px] border border-ae-border text-ae-dim">
             <Clock className="w-2.5 h-2.5" />
@@ -90,6 +99,8 @@ export default function ResultCard({
         <div className="md">
           <ReactMarkdown remarkPlugins={[remarkGfm]}>{report}</ReactMarkdown>
         </div>
+
+        <SourcesPanel sources={result.sources ?? []} engine={engine} />
 
         {/* Footer */}
         <div className="mt-8 pt-5 border-t border-ae-border flex items-center gap-2">

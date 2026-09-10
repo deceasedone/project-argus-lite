@@ -1,42 +1,118 @@
 'use client'
 
-import { useState, useCallback } from 'react'
-import TopNav      from '@/components/top-nav'
-import HeroSection from '@/components/hero-section'
-import QueryInput  from '@/components/query-input'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import TopNav       from '@/components/top-nav'
+import HeroSection  from '@/components/hero-section'
+import QueryInput   from '@/components/query-input'
 import LoadingState from '@/components/loading-state'
-import ResultCard  from '@/components/result-card'
-import { runEngine, type EngineType, type EngineResult } from '@/lib/api'
+import PlanReview   from '@/components/plan-review'
+import SourceInput  from '@/components/source-input'
+import ResultCard   from '@/components/result-card'
+import {
+  planQuery,
+  streamRun,
+  type EngineType,
+  type EngineResult,
+  type PlanResult,
+  type TraceEvent,
+} from '@/lib/api'
 import { AlertCircle, RefreshCcw } from 'lucide-react'
 
-type Status = 'idle' | 'loading' | 'result' | 'error'
+/**
+ * planning  -> POST /plan is in flight (Planner agent only)
+ * reviewing -> the graph is paused server-side, waiting on the user
+ * running   -> POST /run is streaming the remaining agents back
+ */
+type Status = 'idle' | 'planning' | 'reviewing' | 'running' | 'result' | 'error'
 
 export default function Home() {
-  const [engine,  setEngine]  = useState<EngineType>('research')
-  const [status,  setStatus]  = useState<Status>('idle')
-  const [result,  setResult]  = useState<EngineResult | null>(null)
-  const [error,   setError]   = useState<string | null>(null)
+  const [engine, setEngine] = useState<EngineType>('research')
+  const [status, setStatus] = useState<Status>('idle')
+  const [plan,   setPlan]   = useState<PlanResult | null>(null)
+  const [events, setEvents] = useState<TraceEvent[]>([])
+  const [result, setResult] = useState<EngineResult | null>(null)
+  const [error,  setError]  = useState<string | null>(null)
+  const [urls,        setUrls]        = useState<string[]>([])
+  const [sourcesOnly, setSourcesOnly] = useState(false)
+
+  // Lets us abort an in-flight stream on reset or unmount, rather than
+  // leaving a dangling reader writing into unmounted state.
+  const abortRef = useRef<AbortController | null>(null)
+
+  const abort = useCallback(() => {
+    abortRef.current?.abort()
+    abortRef.current = null
+  }, [])
+
+  useEffect(() => abort, [abort])
 
   const reset = useCallback(() => {
-    setStatus('idle'); setResult(null); setError(null)
-  }, [])
+    abort()
+    setStatus('idle'); setPlan(null); setEvents([]); setResult(null); setError(null)
+  }, [abort])
 
   const handleEngineChange = useCallback((next: EngineType) => {
     setEngine(next); reset()
   }, [reset])
 
+  /** Step 1: ask the Planner for a plan, then stop and show it. */
   const handleSubmit = useCallback(async (query: string) => {
-    setStatus('loading'); setResult(null); setError(null)
+    setStatus('planning'); setPlan(null); setEvents([]); setResult(null); setError(null)
     try {
-      const data = await runEngine(engine, query)
-      setResult(data); setStatus('result')
+      const planned = await planQuery(
+        engine,
+        query,
+        urls.map((u) => u.trim()).filter(Boolean),
+        sourcesOnly,
+      )
+      setPlan(planned)
+      setStatus('reviewing')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unexpected error.')
       setStatus('error')
     }
-  }, [engine])
+  }, [engine, urls, sourcesOnly])
+
+  /** Step 2: resume the paused graph with whatever the user approved. */
+  const handleApprove = useCallback(async (approved: string[]) => {
+    if (!plan) return
+
+    setStatus('running'); setEvents([])
+    const controller = new AbortController()
+    abortRef.current = controller
+
+    try {
+      await streamRun(
+        { engine, threadId: plan.thread_id, plan: approved, sourcesOnly: plan.sources_only },
+        (event) => {
+          if (event.type === 'complete') {
+            setResult({
+              final_report: event.final_report,
+              iterations:   event.iterations,
+              sources:      event.sources ?? [],
+            })
+            setStatus('result')
+          } else if (event.type === 'error') {
+            setError(event.message)
+            setStatus('error')
+          } else {
+            setEvents((prev) => [...prev, event])
+          }
+        },
+        controller.signal,
+      )
+    } catch (err) {
+      if ((err as Error)?.name === 'AbortError') return
+      setError(err instanceof Error ? err.message : 'Unexpected error.')
+      setStatus('error')
+    } finally {
+      abortRef.current = null
+    }
+  }, [engine, plan])
 
   const accentColor = engine === 'research' ? '#f59e0b' : '#8b5cf6'
+  const busy = status === 'planning' || status === 'running'
+  const showInput = status === 'idle' || status === 'planning' || status === 'error'
 
   return (
     <div className="min-h-screen flex flex-col bg-ae-bg">
@@ -69,17 +145,46 @@ export default function Home() {
             style={{ background: `linear-gradient(to right, ${accentColor}30, transparent)` }}
           />
 
-          {/* Input — hidden when results are showing */}
-          {status !== 'result' && (
-            <QueryInput
+          {/* Input — hidden once a plan exists or a run is under way */}
+          {showInput && (
+            <>
+              <QueryInput
+                engine={engine}
+                onSubmit={handleSubmit}
+                isLoading={busy}
+              />
+              <SourceInput
+                engine={engine}
+                urls={urls}
+                onChange={setUrls}
+                sourcesOnly={sourcesOnly}
+                onSourcesOnlyChange={setSourcesOnly}
+                disabled={busy}
+              />
+            </>
+          )}
+
+          {/* Plan approval gate */}
+          {status === 'reviewing' && plan && (
+            <PlanReview
               engine={engine}
-              onSubmit={handleSubmit}
-              isLoading={status === 'loading'}
+              query={plan.query}
+              plan={plan.plan}
+              sources={plan.sources}
+              sourcesOnly={plan.sources_only}
+              onApprove={handleApprove}
+              onCancel={reset}
             />
           )}
 
-          {/* Loading */}
-          {status === 'loading' && <LoadingState engine={engine} />}
+          {/* Live pipeline */}
+          {busy && (
+            <LoadingState
+              engine={engine}
+              events={events}
+              phase={status === 'planning' ? 'planning' : 'running'}
+            />
+          )}
 
           {/* Error */}
           {status === 'error' && error && (

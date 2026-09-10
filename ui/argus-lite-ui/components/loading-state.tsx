@@ -1,80 +1,94 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { type EngineType } from '@/lib/api'
+import { type EngineType, type TraceEvent } from '@/lib/api'
 import { cn } from '@/lib/utils'
-import { CheckCircle2 } from 'lucide-react'
+import { CheckCircle2, RefreshCcw } from 'lucide-react'
 
-const steps: Record<EngineType, { label: string; detail: string; icon: string }[]> = {
-  research: [
-    { label: 'Planner Agent',      detail: 'Extracting entities and decomposing the query',   icon: '◎' },
-    { label: 'Researcher Agent',   detail: 'Fetching live data from the web via Tavily',      icon: '◎' },
-    { label: 'Fact-Checker Agent', detail: 'Cross-referencing claims across sources',         icon: '◎' },
-    { label: 'Reviewer Agent',     detail: 'Evaluating quality and flagging gaps',            icon: '◎' },
-    { label: 'Formatter Agent',    detail: 'Applying Markdown structure to the final report', icon: '◎' },
-  ],
-  finance: [
-    { label: 'Planner Agent',      detail: 'Identifying tickers and decomposing the query',  icon: '◎' },
-    { label: 'Researcher Agent',   detail: 'Pulling live market data via yFinance',           icon: '◎' },
-    { label: 'Fact-Checker Agent', detail: 'Verifying figures and news accuracy',             icon: '◎' },
-    { label: 'Reviewer Agent',     detail: 'Writing the investment thesis',                   icon: '◎' },
-    { label: 'Formatter Agent',    detail: 'Applying Markdown structure to the final report', icon: '◎' },
-  ],
-}
+/** Node order matches the compiled graph. */
+const NODES = ['planner', 'researcher', 'fact_checker', 'reviewer', 'formatter'] as const
 
-const messages: Record<EngineType, string[]> = {
-  research: [
-    'Planner Agent: extracting entities from query…',
-    'Researcher Agent: fetching live data via Tavily…',
-    'Researcher Agent: reading and parsing web pages…',
-    'Fact-Checker Agent: cross-referencing claims…',
-    'Fact-Checker Agent: flagging inconsistencies…',
-    'Reviewer Agent: evaluating report quality…',
-    'Reviewer Agent: sending feedback to researcher…',
-    'Formatter Agent: applying Markdown structure…',
-  ],
-  finance: [
-    'Planner Agent: identifying tickers and intent…',
-    'Researcher Agent: pulling live data via yFinance…',
-    'Researcher Agent: scanning financial news feeds…',
-    'Fact-Checker Agent: verifying figures and dates…',
-    'Fact-Checker Agent: cross-checking news accuracy…',
-    'Reviewer Agent: writing the investment thesis…',
-    'Reviewer Agent: stress-testing the analysis…',
-    'Formatter Agent: applying Markdown structure…',
-  ],
+const nodeCopy: Record<EngineType, Record<string, { label: string; detail: string }>> = {
+  research: {
+    planner:      { label: 'Planner Agent',      detail: 'Decomposing the query into search steps' },
+    researcher:   { label: 'Researcher Agent',   detail: 'Fetching live data from the web via Tavily' },
+    fact_checker: { label: 'Fact-Checker Agent', detail: 'Consolidating claims across sources' },
+    reviewer:     { label: 'Reviewer Agent',     detail: 'Evaluating quality and flagging gaps' },
+    formatter:    { label: 'Formatter Agent',    detail: 'Applying Markdown structure to the report' },
+  },
+  finance: {
+    planner:      { label: 'Planner Agent',      detail: 'Identifying tickers from the request' },
+    researcher:   { label: 'Researcher Agent',   detail: 'Pulling live market data via yFinance' },
+    fact_checker: { label: 'Fact-Checker Agent', detail: 'Verifying figures and news accuracy' },
+    reviewer:     { label: 'Reviewer Agent',     detail: 'Writing the investment thesis' },
+    formatter:    { label: 'Formatter Agent',    detail: 'Applying Markdown structure to the report' },
+  },
 }
 
 const skeletonWidths = [92, 74, 88, 58, 96, 70, 42, 80, 54, 36]
 
 const accentMap = {
-  research: { color: '#f59e0b', soft: 'rgba(245,158,11,0.08)', border: 'rgba(245,158,11,0.18)', done: 'rgba(245,158,11,0.3)' },
-  finance:  { color: '#8b5cf6', soft: 'rgba(139,92,246,0.08)', border: 'rgba(139,92,246,0.18)', done: 'rgba(139,92,246,0.3)' },
+  research: { color: '#f59e0b', soft: 'rgba(245,158,11,0.08)', done: 'rgba(245,158,11,0.3)' },
+  finance:  { color: '#8b5cf6', soft: 'rgba(139,92,246,0.08)', done: 'rgba(139,92,246,0.3)' },
 }
 
-export default function LoadingState({ engine }: { engine: EngineType }) {
-  const [step,    setStep]    = useState(0)
-  const [msgIdx,  setMsgIdx]  = useState(0)
+/**
+ * Reduce the SSE event log into pipeline position.
+ *
+ * An event arrives when a node FINISHES, so the active node is always the one
+ * after the last event. A reviewer event carrying `revising` means the graph
+ * looped back to the planner, so the pipeline rewinds.
+ */
+function derive(events: TraceEvent[], planning: boolean) {
+  // During planning nothing has finished yet. Once running, the planner
+  // already completed in the /plan call, so it starts out done.
+  let doneIdx = planning ? -1 : 0
+  let revisions = 0
+
+  for (const event of events) {
+    if (event.type !== 'node') continue
+    if (event.node === 'reviewer' && event.revising) {
+      revisions += 1
+      doneIdx = -1          // back around to the planner
+      continue
+    }
+    const idx = NODES.indexOf(event.node as (typeof NODES)[number])
+    if (idx >= 0) doneIdx = idx
+  }
+
+  const lastDetail = [...events].reverse().find(
+    (e): e is Extract<TraceEvent, { type: 'node' }> => e.type === 'node' && !!e.detail,
+  )
+
+  return { doneIdx, activeIdx: doneIdx + 1, revisions, lastDetail }
+}
+
+export default function LoadingState({
+  engine,
+  events = [],
+  phase = 'running',
+}: {
+  engine:  EngineType
+  events?: TraceEvent[]
+  phase?:  'planning' | 'running'
+}) {
   const [elapsed, setElapsed] = useState(0)
-
-  const a    = accentMap[engine]
-  const list = steps[engine]
-  const msgs = messages[engine]
-
-  useEffect(() => {
-    const id = setInterval(() => setStep((p) => Math.min(p + 1, list.length - 1)), 4000)
-    return () => clearInterval(id)
-  }, [list.length])
-
-  useEffect(() => {
-    const id = setInterval(() => setMsgIdx((p) => (p + 1) % msgs.length), 2500)
-    return () => clearInterval(id)
-  }, [msgs.length])
 
   useEffect(() => {
     const id = setInterval(() => setElapsed((p) => p + 1), 1000)
     return () => clearInterval(id)
   }, [])
+
+  const a = accentMap[engine]
+  const planning = phase === 'planning'
+  const copy = nodeCopy[engine]
+  const { doneIdx, activeIdx, revisions, lastDetail } = derive(events, planning)
+
+  const statusLine = planning
+    ? 'Planner Agent: decomposing your query…'
+    : lastDetail
+      ? `${lastDetail.label}: ${lastDetail.detail}`
+      : `${copy[NODES[Math.min(activeIdx, NODES.length - 1)]].label}: starting…`
 
   return (
     <div className="mt-8 space-y-4 animate-fade-in">
@@ -86,37 +100,40 @@ export default function LoadingState({ engine }: { engine: EngineType }) {
             className="w-1.5 h-1.5 rounded-full flex-shrink-0 animate-pulse"
             style={{ background: a.color }}
           />
-          <p
-            key={msgIdx}
-            className="font-mono text-xs truncate animate-fade-in"
-            style={{ color: a.color }}
-          >
-            {msgs[msgIdx]}
+          <p className="font-mono text-xs truncate" style={{ color: a.color }}>
+            {statusLine}
           </p>
         </div>
-        <span className="font-mono text-[10px] text-ae-dim flex-shrink-0">
-          {elapsed}s
-        </span>
+        <div className="flex items-center gap-3 flex-shrink-0">
+          {revisions > 0 && (
+            <span className="flex items-center gap-1 font-mono text-[10px] text-ae-sub">
+              <RefreshCcw className="w-2.5 h-2.5" />
+              revision {revisions}
+            </span>
+          )}
+          <span className="font-mono text-[10px] text-ae-dim">{elapsed}s</span>
+        </div>
       </div>
 
-      {/* Pipeline tracker */}
+      {/* Pipeline tracker, driven by real events */}
       <div className="rounded-2xl border border-ae-border bg-ae-card overflow-hidden">
         <div className="px-5 py-3 border-b border-ae-border flex items-center justify-between">
           <span className="font-mono text-[9px] uppercase tracking-[0.2em] text-ae-dim">
             Agent Pipeline
           </span>
           <span className="font-mono text-[9px] text-ae-dim">
-            {step + 1}/{list.length}
+            {Math.min(activeIdx + 1, NODES.length)}/{NODES.length}
           </span>
         </div>
 
-        {list.map((s, i) => {
-          const isDone   = i < step
-          const isActive = i === step
+        {NODES.map((node, i) => {
+          const isDone   = i <= doneIdx
+          const isActive = i === activeIdx
+          const { label, detail } = copy[node]
 
           return (
             <div
-              key={s.label}
+              key={node}
               className={cn(
                 'flex items-center gap-4 px-5 py-3.5 border-b border-ae-border last:border-0',
                 'transition-all duration-500',
@@ -148,13 +165,13 @@ export default function LoadingState({ engine }: { engine: EngineType }) {
               <div className="flex-1 min-w-0">
                 <p
                   className="font-outfit text-xs font-semibold leading-none"
-                  style={{
-                    color: isActive ? a.color : isDone ? a.done : '#44424e',
-                  }}
+                  style={{ color: isActive ? a.color : isDone ? a.done : '#44424e' }}
                 >
-                  {s.label}
+                  {label}
                 </p>
-                <p className="text-[10px] text-ae-dim mt-1">{s.detail}</p>
+                <p className="text-[10px] text-ae-dim mt-1 truncate">
+                  {isDone && lastDetail?.node === node ? lastDetail.detail : detail}
+                </p>
               </div>
 
               {/* Status label */}
