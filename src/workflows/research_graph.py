@@ -1,3 +1,5 @@
+from typing import List, Optional
+
 from langgraph.graph import StateGraph, END
 from src.state.state import ResearchState
 from src.agents.planner import planner_node
@@ -5,6 +7,7 @@ from src.agents.researcher import researcher_node
 from src.agents.reviewer import reviewer_node
 from src.agents.fact_checker import fact_checker_node
 from src.agents.formatter import formatter_node
+from src.workflows.memory import CHECKPOINTER
 
 # 1. The Router Function
 # This function looks at the State after the Reviewer finishes.
@@ -16,9 +19,13 @@ def route_after_reviewer(state: ResearchState) -> str:
     else:
         return "planner"
 
-def build_research_graph():
+def build_research_graph(checkpointer=None, interrupt_after: Optional[List[str]] = None):
     """
     Assembles the Multi-Agent Research Graph.
+
+    Passing `checkpointer` + `interrupt_after=["planner"]` produces the
+    interactive variant: the graph halts once the plan exists so a human can
+    approve or edit it before the Researcher spends a single token.
     """
     # 2. Initialize the Graph with our State Schema
     workflow = StateGraph(ResearchState)
@@ -50,7 +57,13 @@ def build_research_graph():
     workflow.add_edge("formatter", END)
     
     # 7. Compile the graph into an executable application
-    return workflow.compile()
+    return workflow.compile(checkpointer=checkpointer, interrupt_after=interrupt_after or [])
 
-# Instantiate the graph so it can be imported by our API later
+# One-shot graph: used by the legacy non-streaming endpoints.
 research_graph_app = build_research_graph()
+
+# Interactive graph: pauses after the planner for human approval.
+research_graph_interactive = build_research_graph(
+    checkpointer=CHECKPOINTER,
+    interrupt_after=["planner"],
+)
