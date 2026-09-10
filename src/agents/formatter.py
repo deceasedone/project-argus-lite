@@ -1,6 +1,7 @@
 from typing import Dict, Any
 from langchain_core.prompts import ChatPromptTemplate
 from src.core.llm_factory import get_llm
+from src.core.messages import message_text
 from src.state.state import ResearchState
 
 def formatter_node(state: ResearchState) -> Dict[str, Any]:
@@ -29,7 +30,7 @@ def formatter_node(state: ResearchState) -> Dict[str, Any]:
     
     try:
         result = (prompt | llm).invoke({"final_report": final_report})
-        formatted_content = result.content if hasattr(result, 'content') else str(result)
+        formatted_content = message_text(result)
         print("-> Formatting completed successfully")
         return {"final_report": formatted_content}
     except Exception as e:

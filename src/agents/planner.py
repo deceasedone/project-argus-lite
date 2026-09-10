@@ -1,7 +1,7 @@
 from pydantic import BaseModel, Field
 from typing import List, Dict, Any
 from langchain_core.prompts import ChatPromptTemplate
-from src.core.llm_factory import get_llm
+from src.core.llm_factory import get_structured_llm
 from src.state.state import ResearchState
 
 # 1. Define the Structured Output Schema
@@ -20,9 +20,8 @@ def planner_node(state: ResearchState) -> Dict[str, Any]:
     query = state.get("query")
     feedback = state.get("feedback")
     
-    # 2. Get our LLM and bind the structured output schema
-    llm = get_llm()
-    structured_llm = llm.with_structured_output(ResearchPlan)
+    # 2. Structured output, with cross-provider failover baked in
+    structured_llm = get_structured_llm(ResearchPlan)
     
     # 3. Create the System Prompt
     system_instructions = """You are an expert Research Director. 
@@ -46,6 +45,7 @@ def planner_node(state: ResearchState) -> Dict[str, Any]:
     # 5. Execute the chain
     result: ResearchPlan = chain.invoke({"query": query})
     
-    # 6. Return the dictionary to update the State's 'plan' field
-    # LangGraph will automatically take this dictionary and update the state.
-    return {"plan": result.steps}
+    # 6. Return the dictionary to update the State's 'plan' field.
+    # `feedback` is cleared here: it has been folded into this plan, and leaving
+    # it set would keep contaminating every later planning round.
+    return {"plan": result.steps, "feedback": ""}
