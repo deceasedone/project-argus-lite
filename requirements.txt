@@ -1,19 +1,26 @@
 # Orchestration & AI
 langchain>=0.2.0
 langchain-core>=0.2.0
-langgraph>=0.1.8
+langgraph>=0.2.0
+# NVIDIA NIM and OpenRouter are OpenAI-wire compatible, so langchain-openai
+# serves all three via a base_url override -- no per-provider SDK needed.
 langchain-openai>=0.1.8
-langchain-groq>=0.1.4
 langchain-google-genai>=1.0.3
+
 # Tools
 tavily-python>=0.3.3
+yfinance>=0.2.40
+
+# Article grounding: Gemini embeddings + exact vector search over a handful of
+# user-supplied pages. No torch, no vector DB -- the index is per-run and lives
+# in process memory.
+google-genai>=1.0
+numpy>=1.26
+
 
 # Backend API
 fastapi>=0.111.0
 uvicorn>=0.30.0
-
-# Frontend
-streamlit>=1.35.0
 
 # Data Validation & Config
 pydantic>=2.7.0
@@ -22,4 +29,6 @@ pydantic-settings>=2.2.1
 # Environment & Utilities
 python-dotenv>=1.0.1
 
-yfinance>=0.2.40
+# Tests
+pytest>=8.0.0
+httpx>=0.27.0
