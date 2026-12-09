@@ -7,7 +7,7 @@ from src.agents.researcher import researcher_node
 from src.agents.reviewer import reviewer_node
 from src.agents.fact_checker import fact_checker_node
 from src.agents.formatter import formatter_node
-from src.workflows.memory import CHECKPOINTER
+from src.workflows.checkpointer import CHECKPOINTER
 
 # 1. The Router Function
 # This function looks at the State after the Reviewer finishes.

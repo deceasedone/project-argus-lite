@@ -6,7 +6,7 @@ from src.workflows.research_graph import route_after_reviewer # Reusing our rout
 from src.agents.finance_agents import finance_planner_node, finance_researcher_node, finance_reviewer_node
 from src.agents.fact_checker import fact_checker_node
 from src.agents.formatter import formatter_node
-from src.workflows.memory import CHECKPOINTER
+from src.workflows.checkpointer import CHECKPOINTER
 
 def build_finance_graph(checkpointer=None, interrupt_after: Optional[List[str]] = None):
     workflow = StateGraph(ResearchState)
