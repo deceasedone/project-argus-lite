@@ -1,5 +1,6 @@
 from typing import TypedDict, Annotated, List
 import operator
+from urllib.parse import urlsplit
 
 class ResearchState(TypedDict):
     # The original user request
@@ -98,9 +99,31 @@ def unique_sources(state: ResearchState) -> List[dict]:
 
     for entry in state.get("used_sources", []) or []:
         url = (entry or {}).get("url")
-        if not url or url in seen:
+        if not url:
             continue
-        seen.add(url)
+        key = _source_key(url)
+        if key in seen:
+            continue
+        seen.add(key)
         (articles if entry.get("kind") == "article" else web).append(entry)
 
     return articles + web
+
+
+def _source_key(url: str) -> str:
+    """Identity of a page for de-duplication.
+
+    Search results return the same page under trivially different URLs --
+    with and without "www.", with a trailing slash, with a #fragment -- and
+    each variant listed separately makes the source list look padded.
+    """
+    try:
+        parts = urlsplit(url.strip())
+    except ValueError:
+        return url.strip().lower()
+    host = parts.netloc.lower()
+    if host.startswith("www."):
+        host = host[4:]
+    path = parts.path.rstrip("/") or "/"
+    query = f"?{parts.query}" if parts.query else ""
+    return f"{host}{path}{query}"

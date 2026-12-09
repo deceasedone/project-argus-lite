@@ -4,7 +4,11 @@ from langchain_core.prompts import ChatPromptTemplate
 from src.core.config import settings
 from src.core.llm_factory import get_llm, get_structured_llm
 from src.core.messages import message_text
+from src.core.report_text import GROUNDING_RULES
 from src.state.state import ResearchState, compiled_research
+from src.core.log import get_logger
+
+log = get_logger(__name__)
 
 # 1. Structured Output Schema for the Reviewer's Decision
 class ReviewerDecision(BaseModel):
@@ -23,7 +27,7 @@ def _force_report(query: str, research: str, revisions: int) -> Dict[str, Any]:
     """Write the best report possible from what we have, no further looping."""
     force_prompt = ChatPromptTemplate.from_messages([
         ("system", "You are an Expert Editor. You must write a comprehensive final report in Markdown "
-                   "based ONLY on the provided research. You cannot ask for more information."),
+                   "based ONLY on the provided research. You cannot ask for more information." + GROUNDING_RULES),
         ("human", "Original Query: {query}\n\nResearch Data:\n{research}")
     ])
     result = (force_prompt | get_llm()).invoke({"query": query, "research": research})
@@ -36,7 +40,7 @@ def reviewer_node(state: ResearchState) -> Dict[str, Any]:
     The Reviewer Agent: Evaluates the research. Either outputs a final report, 
     or sends feedback to trigger another research iteration.
     """
-    print("--- REVIEWER AGENT: Evaluating Research ---")
+    log.info("REVIEWER AGENT: Evaluating Research")
     
     query = state.get("query")
     
@@ -45,11 +49,11 @@ def reviewer_node(state: ResearchState) -> Dict[str, Any]:
     
     # 2. Prefer the Fact Checker's cleaned output, fall back to the raw notes
     research = compiled_research(state)
-    print(f"-> Compiled research length: {len(research)} characters")
+    log.info(f"Compiled research length: {len(research)} characters")
     
     # 3. If we hit the loop limit, FORCE the LLM to write the report with what it has.
     if current_revisions >= settings.MAX_REVISIONS:
-        print(f"-> Max revisions ({settings.MAX_REVISIONS}) reached. Forcing final report generation.")
+        log.info(f"Max revisions ({settings.MAX_REVISIONS}) reached. Forcing final report generation.")
         return _force_report(query, research, current_revisions)
     
     # 4. Normal evaluation flow
@@ -58,19 +62,19 @@ def reviewer_node(state: ResearchState) -> Dict[str, Any]:
                    "If the research data fully answers the query, set 'is_complete' to True and write a detailed, "
                    "professional Markdown report in 'final_report'.\n"
                    "If critical information is missing, set 'is_complete' to False and write actionable "
-                   "instructions in 'feedback' for the researcher to find the missing gaps."),
+                   "instructions in 'feedback' for the researcher to find the missing gaps." + GROUNDING_RULES),
         ("human", "Original Query: {query}\n\nResearch Data:\n{research}")
     ])
     
     eval_chain = evaluation_prompt | get_structured_llm(ReviewerDecision)
     try:
         decision: ReviewerDecision = eval_chain.invoke({"query": query, "research": research})
-        print(f"-> Decision received. Is complete: {decision.is_complete}")
+        log.info(f"Decision received. Is complete: {decision.is_complete}")
     except Exception as e:
         # Every provider in the chain failed to return parseable structure.
         # Rather than 500, fall back to plain-text report generation.
-        print(f"-> ERROR parsing decision: {e}")
-        print(f"-> Forcing report generation due to parsing error")
+        log.warning(f"Could not parse the reviewer decision: {e}")
+        log.info("Writing the report directly instead")
         return _force_report(query, research, current_revisions)
     
     # 5. Update State based on the LLM's decision
@@ -79,16 +83,16 @@ def reviewer_node(state: ResearchState) -> Dict[str, Any]:
         # that as a failed round rather than routing "" to the formatter, which
         # would end the run with a blank page.
         if not (decision.final_report or "").strip():
-            print("-> Reviewer claimed completion with an empty report. Forcing generation.")
+            log.info("Reviewer claimed completion with an empty report. Forcing generation.")
             return _force_report(query, research, current_revisions)
 
-        print("-> Research complete! Generating final report.")
+        log.info("Research complete! Generating final report.")
         return {
             "final_report": decision.final_report,
             "revision_count": current_revisions + 1
         }
 
-    print(f"-> Research incomplete. Feedback: {decision.feedback}")
+    log.info(f"Research incomplete. Feedback: {decision.feedback}")
     return {
         "feedback": decision.feedback,
         "revision_count": current_revisions + 1
