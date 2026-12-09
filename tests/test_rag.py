@@ -289,8 +289,8 @@ def _capture_researcher(monkeypatch, search_result="WEB RESULTS HERE"):
             return "summary text"
 
     monkeypatch.setattr(researcher_mod, "get_llm", lambda: FakeChain())
-    monkeypatch.setattr(researcher_mod.ChatPromptTemplate, "from_messages",
-                        staticmethod(lambda msgs: FakeChain()))
+    # The prompt is built once at import, so swap the module attribute itself.
+    monkeypatch.setattr(researcher_mod, "_SUMMARIZE_PROMPT", FakeChain())
     monkeypatch.setattr(researcher_mod, "message_text", lambda r: str(r))
 
     calls = []

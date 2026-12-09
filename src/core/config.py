@@ -44,6 +44,32 @@ class Settings(BaseSettings):
     # neither can spin until LangGraph's recursion limit trips.
     MAX_REVISIONS: int = 2
 
+    # Plan steps the Researcher works on at once. Each step is a web search plus
+    # an LLM call, so running them concurrently cuts that node's wall-clock time
+    # roughly by this factor. Kept low because every provider here is on a free
+    # tier with a requests-per-minute cap; 1 restores sequential behaviour.
+    RESEARCH_CONCURRENCY: int = 3
+
+    # How long an approved-but-not-yet-run plan is kept. A plan holds a graph
+    # checkpoint and possibly an embedded article index; one abandoned in a
+    # closed tab would otherwise stay in memory until the process restarts.
+    PLAN_SESSION_TTL_SECONDS: int = 1800
+
+    # --- Operations -------------------------------------------------------- #
+    LOG_LEVEL: str = "INFO"
+    # "text" for local development, "json" for a log aggregator.
+    LOG_FORMAT: str = "text"
+
+    # Comma-separated origins allowed to call the API, or "*". In production set
+    # this to the deployed frontend, e.g. https://argus-lite.vercel.app
+    CORS_ORIGINS: str = "*"
+
+    # Per-client limits on starting new runs. The API is public and every run
+    # spends free-tier quota, so one visitor must not be able to drain it.
+    # 0 disables a window.
+    RATE_LIMIT_PER_MINUTE: int = 3
+    RATE_LIMIT_PER_HOUR: int = 20
+
     # --- Article grounding (RAG over user-supplied URLs) ------------------- #
     # The user pastes article links alongside their query. Those pages are
     # fetched, chunked and embedded into a PER-RUN in-memory index, retrieved
