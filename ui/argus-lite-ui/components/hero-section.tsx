@@ -1,43 +1,48 @@
 import { type EngineType } from '@/lib/api'
 import { cn } from '@/lib/utils'
-import { Globe, TrendingUp, ArrowRight } from 'lucide-react'
+import { Globe, TrendingUp } from 'lucide-react'
+
+interface Step {
+  title:  string
+  detail: string
+}
 
 const config = {
   research: {
     icon:        Globe,
-    tag:         'General Intelligence',
+    tag:         'Research engine',
     headline:    'Web Research',
     headlineSub: 'Engine',
-    body:        'Deploys a swarm of specialized agents to scrape, read, and triangulate information from across the live web — returning a clean, structured intelligence brief.',
-    stats: [
-      { value: '∞',  label: 'Live Sources'      },
-      { value: '5',  label: 'Agent Roles'        },
-      { value: '30s', label: 'Avg. Run Time'     },
-    ],
-    pills:  ['Web scraping', 'Multi-source synthesis', 'Fact validation', 'Structured brief'],
-    accent: '#f59e0b',
-    accentDark: '#92400e',
-    accentSoft: 'rgba(245,158,11,0.07)',
+    body:        'Five specialised agents plan the research, search the live web and any articles you provide, check the findings for gaps, and write a report that lists every source it used.',
+    steps: [
+      { title: 'Plan',        detail: 'An agent drafts the searches' },
+      { title: 'You approve', detail: 'Edit or remove steps before anything runs' },
+      { title: 'Research',    detail: 'Web and your articles; a reviewer can send it back' },
+      { title: 'Report',      detail: 'Written up, with every source listed' },
+    ] as Step[],
+    accent:       '#f59e0b',
+    accentSoft:   'rgba(245,158,11,0.07)',
     accentBorder: 'rgba(245,158,11,0.18)',
-    gradient: 'from-amber-500 to-orange-500',
+    gradient:     'from-amber-500 to-orange-500',
+    note:         null as string | null,
   },
   finance: {
     icon:        TrendingUp,
-    tag:         'Financial Intelligence',
+    tag:         'Financial analyst',
     headline:    'Financial',
     headlineSub: 'Analyst Engine',
-    body:        'Wall Street-grade agents pull live ticker data, earnings releases, and breaking news — synthesizing it all into an actionable, citation-backed investment thesis.',
-    stats: [
-      { value: '$∞', label: 'Markets Covered'  },
-      { value: '5',  label: 'Analyst Agents'   },
-      { value: '25s', label: 'Avg. Run Time'   },
-    ],
-    pills:  ['Live market data', 'Earnings analysis', 'News sentiment', 'Investment thesis'],
-    accent: '#8b5cf6',
-    accentDark: '#4c1d95',
-    accentSoft: 'rgba(139,92,246,0.07)',
+    body:        'Agents find the companies in your question, pull live quotes and recent news for each, and write an investment analysis with a Buy / Hold / Sell call and links to everything it read.',
+    steps: [
+      { title: 'Tickers',     detail: 'An agent finds the companies you mean' },
+      { title: 'You approve', detail: 'Fix any ticker it got wrong' },
+      { title: 'Market data', detail: 'Live quotes and recent news per ticker' },
+      { title: 'Analysis',    detail: 'Buy / Hold / Sell, with sources' },
+    ] as Step[],
+    accent:       '#8b5cf6',
+    accentSoft:   'rgba(139,92,246,0.07)',
     accentBorder: 'rgba(139,92,246,0.18)',
-    gradient: 'from-violet-500 to-purple-600',
+    gradient:     'from-violet-500 to-purple-600',
+    note:         'AI-generated from public market data. Not financial advice.',
   },
 }
 
@@ -48,7 +53,7 @@ export default function HeroSection({ engine }: { engine: EngineType }) {
   return (
     <section className="mb-10 animate-fade-up">
 
-      {/* Top tag row */}
+      {/* Tag row */}
       <div className="flex items-center gap-3 mb-6">
         <div
           className="w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0"
@@ -65,58 +70,50 @@ export default function HeroSection({ engine }: { engine: EngineType }) {
       </div>
 
       {/* Headline */}
-      <h1 className="font-outfit text-[3.5rem] font-800 leading-[1.02] tracking-[-0.035em] mb-4" style={{ fontWeight: 800 }}>
-        <span style={{ color: '#e8e6e1' }}>{c.headline}{' '}</span>
-        <span
-          className={cn('bg-gradient-to-r bg-clip-text text-transparent', c.gradient)}
-        >
+      <h1
+        className="font-outfit text-[2.5rem] sm:text-[3.5rem] leading-[1.02] tracking-[-0.035em] mb-4 text-balance"
+        style={{ fontWeight: 800 }}
+      >
+        <span className="text-ae-text">{c.headline}{' '}</span>
+        <span className={cn('bg-gradient-to-r bg-clip-text text-transparent', c.gradient)}>
           {c.headlineSub}
         </span>
       </h1>
 
-      {/* Body */}
       <p className="text-ae-sub text-sm leading-relaxed max-w-xl mb-7">
         {c.body}
       </p>
 
-      {/* Stats row */}
-      <div className="flex items-stretch gap-3 mb-7">
-        {c.stats.map((s) => (
-          <div
-            key={s.label}
-            className="flex-1 rounded-xl px-4 py-3 border"
-            style={{ background: c.accentSoft, borderColor: c.accentBorder }}
-          >
-            <p
-              className="font-outfit text-xl font-bold leading-none mb-1"
-              style={{ color: c.accent, fontWeight: 700 }}
+      {/* How a run works. A real sequence, so the numbers mean something. */}
+      <ol className="grid grid-cols-2 sm:grid-cols-4 gap-px rounded-xl overflow-hidden border border-ae-border bg-ae-border">
+        {c.steps.map((step, i) => {
+          const isGate = i === 1
+          return (
+            <li
+              key={step.title}
+              className="bg-ae-card px-3.5 py-3"
+              style={isGate ? { background: c.accentSoft } : undefined}
             >
-              {s.value}
-            </p>
-            <p className="font-mono text-[9px] uppercase tracking-wider text-ae-dim">
-              {s.label}
-            </p>
-          </div>
-        ))}
-      </div>
+              <div className="flex items-baseline gap-2 mb-1">
+                <span className="font-mono text-[10px]" style={{ color: c.accent }}>
+                  {i + 1}
+                </span>
+                <span
+                  className="font-outfit text-[13px] font-semibold leading-tight"
+                  style={{ color: isGate ? c.accent : undefined }}
+                >
+                  {step.title}
+                </span>
+              </div>
+              <p className="text-[11px] leading-snug text-ae-dim">{step.detail}</p>
+            </li>
+          )
+        })}
+      </ol>
 
-      {/* Capability pills */}
-      <div className="flex flex-wrap gap-2">
-        {c.pills.map((pill) => (
-          <div
-            key={pill}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-full font-mono text-[10px] border transition-all duration-150 hover:scale-[1.02]"
-            style={{
-              borderColor: c.accentBorder,
-              color: c.accent,
-              background: c.accentSoft,
-            }}
-          >
-            <ArrowRight className="w-2.5 h-2.5 flex-shrink-0" />
-            {pill}
-          </div>
-        ))}
-      </div>
+      {c.note && (
+        <p className="mt-3 font-mono text-[10px] text-ae-dim">{c.note}</p>
+      )}
     </section>
   )
 }

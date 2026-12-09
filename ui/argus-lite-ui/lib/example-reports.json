@@ -1,0 +1,58 @@
+{
+  "research": {
+    "engine": "research",
+    "query": "How do solid-state batteries differ from lithium-ion batteries?",
+    "final_report": "## Executive Summary\n\nSolid-state batteries and traditional **lithium-ion batteries** differ significantly across their structural composition, performance metrics, safety profiles, manufacturing hurdles, and commercialization timelines. While **solid-state batteries** offer superior **energy density** and enhanced safety, they face severe manufacturing challenges and higher costs, with full-scale mass production anticipated in the early-to-mid 2030s.\n\n## Structural Differences\n\n* **Electrolyte Composition:** **Lithium-ion batteries** use liquid electrolytes composed of organic solvents with dissolved lithium salts. In contrast, **solid-state batteries** use solid electrolytes made from ceramic, polymer, glass, or sulfide materials.\n* **Separators:** **Lithium-ion batteries** require a separate porous membrane soaked in liquid to prevent short circuits. **Solid-state batteries** integrate the separator function directly into the solid electrolyte, eliminating the need for a standalone porous liquid-containment separator.\n* **Anode Structure and Materials:** While **lithium-ion batteries** typically use graphite or silicon-based anodes, **solid-state batteries** can utilize high-energy lithium metal or lithium alloy anodes because solid electrolytes resist dendrite penetration.\n* **Architecture and Form Factor:** **Solid-state batteries** eliminate liquid containment structures, bulky packaging, and traditional separators, allowing for lighter, thinner, more compact, and flexible high-energy configurations.\n\n## Energy Density and Safety\n\n### Energy Density\n**Lithium-ion batteries** generally range from 160 to 250 Wh/kg. **Solid-state batteries** offer an energy density of **250 to 800 Wh/kg**, representing roughly **30% to 50%** higher density with the potential to double traditional capacity.\n\n### Safety\nTraditional **lithium-ion batteries** rely on volatile liquid electrolytes, making them susceptible to overheating, leakage, flammability, thermal runaway, fires, and explosions. **Solid-state batteries** utilize non-flammable or less flammable solid electrolytes, drastically reducing fire and leakage risks while offering enhanced thermal stability and less toxic material composition.\n\n## Manufacturing Challenges\n\n* **Interface Resistance and Contact Degradation:** Solid materials struggle to maintain continuous contact with electrodes during repeated expansion and contraction cycles, creating gaps that increase resistance and degrade performance.\n* **Manufacturing Yield and Scalability:** Current pilot lines operate at low throughput and low yields. Producing defect-free thin-film electrolyte layers or executing high-pressure compaction at high speeds remains extremely difficult.\n* **Incompatible Infrastructure:** Traditional slurry-coating and liquid-filling methods are inapplicable. Solid-state production requires completely new approaches, controlled atmospheres like dry rooms or inert gas, and heavy capital investment.\n* **High Production Costs:** **Solid-state batteries** cost roughly **2 to 3 times** more than conventional lithium-ion cells due to expensive raw materials, low early yields, and high capital expenditures.\n* **Supply Chain Constraints:** Securing critical raw materials like specialized lithium compounds, germanium, and rare earths remains a major barrier.\n\n## Commercialization Timeline\n\n* **2025-2026 (Engineering Validation and Pilot Phase):** Focuses on pilot testing, cell performance validation, manufacturing yield refinement, and interface stability monitoring.\n* **2027-2028 (First Commercial Breakthroughs / Limited Production):** Target window for initial commercial products, early **GWh-level** production, and niche manufacturing runs with restricted volumes.\n* **2028-2030 (Scaling and Consistency Test):** A shift toward producing millions of cells with uniform quality, with global demand projected to exceed **206 GWh** by **2030**.\n* **Post-2030 (Broad Adoption / Full-Scale Capacity):** Full-scale mass production and high-volume deployment are anticipated in the early-to-mid 2030s, with demand projected to surpass **740 GWh** by **2035**.",
+    "iterations": 1,
+    "sources": [
+      {
+        "title": "Lithium Ion Battery Diagram vs Solid-State Cell: Key Structural Differences",
+        "url": "https://eureka.patsnap.com/report-key-structural-differences-between-lithium-ion-battery-diagram-and-solid-state-cell",
+        "kind": "web"
+      },
+      {
+        "title": "Solid State Battery vs. Lithium-Ion: Which One Is Better?",
+        "url": "https://www.ecoflow.com/us/blog/solid-state-battery-vs-lithium-ion",
+        "kind": "web"
+      },
+      {
+        "title": "Are Solid-state batteries better than Lithium-ion batteries? (9 Differences)",
+        "url": "https://www.etechnophiles.com/solid-state-vs-lithium-ion-batteries",
+        "kind": "web"
+      },
+      {
+        "title": "Solid State Batteries Vs. Lithium-Ion: Which One is Better? | Laserax",
+        "url": "https://www.laserax.com/blog/solid-state-vs-lithium-ion-batteries",
+        "kind": "web"
+      },
+      {
+        "title": "Solid State Battery vs Lithium Ion Explained - Anker SOLIX US",
+        "url": "https://www.ankersolix.com/blogs/battery/solid-state-battery-vs-lithium-ion",
+        "kind": "web"
+      },
+      {
+        "title": "Are Solid State Batteries Safer Than Lithium Ion Batteries: Exploring Safety And Efficiency Benefits",
+        "url": "https://batteryspotlight.com/are-solid-state-batteries-safer-than-lithium-ion-batteries",
+        "kind": "web"
+      },
+      {
+        "title": "When Will Solid-State Batteries Really Become Commercially",
+        "url": "https://www.hyxinbattery.com/when-will-solid-state-batteries-become-commercially-available",
+        "kind": "web"
+      },
+      {
+        "title": "Solid-State Battery Commercialization Timeline and Barriers",
+        "url": "https://atomfair.com/battery-research/solid-state-battery-commercialization-timelines",
+        "kind": "web"
+      },
+      {
+        "title": "Medium",
+        "url": "https://jakubjirak.medium.com/batteries-of-the-future-solid-state-graphene-and-what-comes-next-92126e9900a1",
+        "kind": "web"
+      }
+    ],
+    "duration_ms": 75500,
+    "created_at": "2026-12-09T17:34:07+00:00",
+    "origin": "example"
+  }
+}

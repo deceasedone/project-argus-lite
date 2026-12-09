@@ -7,10 +7,19 @@ export interface UsedSource {
   kind:  'article' | 'web'
 }
 
+/** A finished report, whether from this run, the history, or an example. */
 export interface EngineResult {
   final_report: string
   iterations:   number
   sources:      UsedSource[]
+  query?:       string
+  engine?:      EngineType
+  /** Planning plus research, in milliseconds. */
+  duration_ms?: number
+  /** ISO timestamp of when the report was produced. */
+  created_at?:  string
+  /** Where this report came from, when it is not a fresh run. */
+  origin?:      'history' | 'example'
 }
 
 /** Per-URL outcome of fetching a user-supplied article. */
@@ -32,28 +41,73 @@ export interface PlanResult {
   sources_only:     boolean
   /** False when article URLs were given but none could be indexed. */
   grounding_active: boolean
+  planning_ms:      number
 }
 
 /** Events pushed by POST /run over SSE, one per agent node. */
 export type TraceEvent =
   | { type: 'start';    engine: EngineType; thread_id: string }
-  | { type: 'node';     node: string; label: string; detail?: string; plan?: string[]; revising?: boolean }
-  | { type: 'complete'; final_report: string; iterations: number; sources: UsedSource[] }
+  | {
+      type:        'node'
+      node:        string
+      label:       string
+      detail?:     string
+      plan?:       string[]
+      revising?:   boolean
+      /** How long this node took, in milliseconds. */
+      elapsed_ms?: number
+    }
+  | { type: 'complete'; final_report: string; iterations: number; sources: UsedSource[]; duration_ms: number }
   | { type: 'error';    message: string }
 
-const API_URL  = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
+export interface Health {
+  status:         'ok' | 'degraded'
+  provider_chain: string[]
+  active_models:  Record<string, string>
+  web_search:     boolean
+}
+
+export const API_URL  = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 const API_BASE = `${API_URL}/api/v1`
 
+/** An HTTP failure, carrying what the UI needs to explain it. */
+export class ApiError extends Error {
+  status:      number
+  /** Seconds to wait, when the server said so (429 Retry-After). */
+  retryAfter?: number
+
+  constructor(message: string, status: number, retryAfter?: number) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+    this.retryAfter = retryAfter
+  }
+}
+
+const UNREACHABLE = `Can't reach the API at ${API_URL}. If it was idle, it may still be starting up — try again in a moment.`
+
 /** FastAPI puts the human-readable message in `detail`. */
-async function readError(response: Response): Promise<string> {
+async function toApiError(response: Response): Promise<ApiError> {
+  let message = response.statusText || `Request failed with ${response.status}`
   try {
     const body = await response.json()
-    if (typeof body?.detail === 'string') return body.detail
-    if (Array.isArray(body?.detail)) return body.detail.map((d: any) => d.msg).join('; ')
-    return JSON.stringify(body)
+    if (typeof body?.detail === 'string') message = body.detail
+    else if (Array.isArray(body?.detail)) message = body.detail.map((d: { msg: string }) => d.msg).join('; ')
   } catch {
-    return response.statusText || `Request failed with ${response.status}`
+    // Non-JSON error body: keep the status text.
   }
+  const retry = Number(response.headers.get('Retry-After'))
+  return new ApiError(message, response.status, Number.isFinite(retry) && retry > 0 ? retry : undefined)
+}
+
+/**
+ * What the server can do right now. Used on page load to detect a sleeping
+ * free-tier instance, which can take most of a minute to answer.
+ */
+export async function getHealth(signal?: AbortSignal): Promise<Health> {
+  const response = await fetch(`${API_BASE}/health`, { signal, cache: 'no-store' })
+  if (!response.ok) throw await toApiError(response)
+  return response.json() as Promise<Health>
 }
 
 /**
@@ -79,10 +133,10 @@ export async function planQuery(
       }),
     })
   } catch {
-    throw new Error(`Cannot reach the backend. Ensure the API is running at ${API_BASE}`)
+    throw new Error(UNREACHABLE)
   }
 
-  if (!response.ok) throw new Error(await readError(response))
+  if (!response.ok) throw await toApiError(response)
   return response.json() as Promise<PlanResult>
 }
 
@@ -95,7 +149,7 @@ export async function planQuery(
  * are skipped, which is exactly what the SSE spec says to do with them.
  */
 export async function streamRun(
-  params:  { engine: EngineType; threadId: string; plan: string[]; sourcesOnly?: boolean },
+  params:  { engine: EngineType; threadId: string; plan: string[] },
   onEvent: (event: TraceEvent) => void,
   signal?: AbortSignal,
 ): Promise<void> {
@@ -105,20 +159,19 @@ export async function streamRun(
       method:  'POST',
       headers: { 'Content-Type': 'application/json' },
       body:    JSON.stringify({
-        engine:       params.engine,
-        thread_id:    params.threadId,
-        plan:         params.plan,
-        sources_only: params.sourcesOnly ?? false,
+        engine:    params.engine,
+        thread_id: params.threadId,
+        plan:      params.plan,
       }),
       signal,
     })
   } catch (err) {
     if ((err as Error)?.name === 'AbortError') return
-    throw new Error(`Cannot reach the backend. Ensure the API is running at ${API_BASE}`)
+    throw new Error(UNREACHABLE)
   }
 
-  if (!response.ok) throw new Error(await readError(response))
-  if (!response.body) throw new Error('The backend returned an empty stream.')
+  if (!response.ok) throw await toApiError(response)
+  if (!response.body) throw new Error('The API returned an empty stream.')
 
   const reader  = response.body.getReader()
   const decoder = new TextDecoder()
@@ -155,21 +208,16 @@ export async function streamRun(
 }
 
 /**
- * One-shot, non-streaming run. Kept for the legacy endpoints; the UI uses
- * planQuery + streamRun so the user sees progress instead of a blank spinner.
+ * Stop a run, or release a plan that won't be run. Fire-and-forget:
+ * `keepalive` lets the request finish even if the page is closing.
  */
-export async function runEngine(engine: EngineType, query: string): Promise<EngineResult> {
-  let response: Response
-  try {
-    response = await fetch(`${API_BASE}/${engine}`, {
-      method:  'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body:    JSON.stringify({ query }),
-    })
-  } catch {
-    throw new Error(`Cannot reach the backend. Ensure the API is running at ${API_BASE}`)
-  }
-
-  if (!response.ok) throw new Error(await readError(response))
-  return response.json() as Promise<EngineResult>
+export function cancelRun(threadId: string): void {
+  fetch(`${API_BASE}/cancel`, {
+    method:    'POST',
+    headers:   { 'Content-Type': 'application/json' },
+    body:      JSON.stringify({ thread_id: threadId }),
+    keepalive: true,
+  }).catch(() => {
+    // Best effort. The server also releases abandoned plans on a timer.
+  })
 }

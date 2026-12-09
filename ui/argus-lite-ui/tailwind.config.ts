@@ -23,7 +23,7 @@ const config: Config = {
           'border-hi':'#2e2e38',
           text:       '#e8e6e1',
           sub:        '#9492a0',
-          dim:        '#44424e',
+          dim:        '#807e8c',  // 4.5:1 on cards; was #44424e at 1.8:1
           deeper:     '#0a0a0c',
         },
       },

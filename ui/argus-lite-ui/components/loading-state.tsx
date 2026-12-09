@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from 'react'
 import { type EngineType, type TraceEvent } from '@/lib/api'
+import { formatDuration } from '@/lib/reports'
 import { cn } from '@/lib/utils'
-import { CheckCircle2, RefreshCcw } from 'lucide-react'
+import { CheckCircle2, RefreshCcw, Square } from 'lucide-react'
 
 /** Node order matches the compiled graph. */
 const NODES = ['planner', 'researcher', 'fact_checker', 'reviewer', 'formatter'] as const
@@ -44,9 +45,15 @@ function derive(events: TraceEvent[], planning: boolean) {
   // already completed in the /plan call, so it starts out done.
   let doneIdx = planning ? -1 : 0
   let revisions = 0
+  // Time spent in each node, summed across revision passes: the researcher's
+  // total is the number that says where a run's minutes actually went.
+  const timings: Record<string, number> = {}
 
   for (const event of events) {
     if (event.type !== 'node') continue
+    if (event.elapsed_ms != null) {
+      timings[event.node] = (timings[event.node] ?? 0) + event.elapsed_ms
+    }
     if (event.node === 'reviewer' && event.revising) {
       revisions += 1
       doneIdx = -1          // back around to the planner
@@ -60,17 +67,20 @@ function derive(events: TraceEvent[], planning: boolean) {
     (e): e is Extract<TraceEvent, { type: 'node' }> => e.type === 'node' && !!e.detail,
   )
 
-  return { doneIdx, activeIdx: doneIdx + 1, revisions, lastDetail }
+  return { doneIdx, activeIdx: doneIdx + 1, revisions, lastDetail, timings }
 }
 
 export default function LoadingState({
   engine,
   events = [],
   phase = 'running',
+  onCancel,
 }: {
-  engine:  EngineType
-  events?: TraceEvent[]
-  phase?:  'planning' | 'running'
+  engine:    EngineType
+  events?:   TraceEvent[]
+  phase?:    'planning' | 'running'
+  /** Stops the run server-side; no further research steps start. */
+  onCancel?: () => void
 }) {
   const [elapsed, setElapsed] = useState(0)
 
@@ -82,7 +92,7 @@ export default function LoadingState({
   const a = accentMap[engine]
   const planning = phase === 'planning'
   const copy = nodeCopy[engine]
-  const { doneIdx, activeIdx, revisions, lastDetail } = derive(events, planning)
+  const { doneIdx, activeIdx, revisions, lastDetail, timings } = derive(events, planning)
 
   const statusLine = planning
     ? 'Planner Agent: decomposing your query…'
@@ -111,7 +121,17 @@ export default function LoadingState({
               revision {revisions}
             </span>
           )}
-          <span className="font-mono text-[10px] text-ae-dim">{elapsed}s</span>
+          <span className="font-mono text-[10px] text-ae-dim tabular-nums">
+            {formatDuration(elapsed * 1000) ?? '0s'}
+          </span>
+          {onCancel && (
+            <button
+              onClick={onCancel}
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-ae-border font-mono text-[10px] text-ae-sub hover:text-red-400 hover:border-red-900/60 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-500"
+            >
+              <Square className="w-2.5 h-2.5" /> Cancel
+            </button>
+          )}
         </div>
       </div>
 
@@ -137,7 +157,7 @@ export default function LoadingState({
               className={cn(
                 'flex items-center gap-4 px-5 py-3.5 border-b border-ae-border last:border-0',
                 'transition-all duration-500',
-                isDone && 'opacity-40',
+                isDone && 'opacity-70',
               )}
               style={isActive ? { background: a.soft } : undefined}
             >
@@ -165,7 +185,7 @@ export default function LoadingState({
               <div className="flex-1 min-w-0">
                 <p
                   className="font-outfit text-xs font-semibold leading-none"
-                  style={{ color: isActive ? a.color : isDone ? a.done : '#44424e' }}
+                  style={{ color: isActive ? a.color : isDone ? a.done : '#807e8c' }}
                 >
                   {label}
                 </p>
@@ -174,11 +194,11 @@ export default function LoadingState({
                 </p>
               </div>
 
-              {/* Status label */}
-              <div className="w-14 text-right flex-shrink-0">
+              {/* Status label: how long a finished node took, if known */}
+              <div className="w-16 text-right flex-shrink-0">
                 {isDone && (
-                  <span className="font-mono text-[9px] uppercase tracking-wider" style={{ color: a.done }}>
-                    Done
+                  <span className="font-mono text-[10px] tabular-nums text-ae-sub">
+                    {formatDuration(timings[node]) ?? 'Done'}
                   </span>
                 )}
                 {isActive && (
