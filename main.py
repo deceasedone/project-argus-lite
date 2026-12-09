@@ -1,9 +1,13 @@
-# main.py
+"""Entry point for the API server, locally and in the container.
 
+    python main.py              # production-style, no reload
+    RELOAD=1 python main.py     # local development: restart on code changes
+"""
+
+import os
 import sys
 
 import uvicorn
-import os
 
 # Windows consoles default to cp1252, which raises UnicodeEncodeError the
 # moment an agent prints a non-Latin character -- and plan steps, article text
@@ -14,9 +18,12 @@ for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8", errors="replace")
 
 if __name__ == "__main__":
-    # Render assigns a dynamic port via the PORT environment variable.
-    # Default to 8000 for local development if PORT is not set.
+    # Render and most PaaS assign the port through $PORT.
     port = int(os.environ.get("PORT", 8000))
-    
-    # We remove reload=True for production safety!
-    uvicorn.run("src.api.server:app", host="0.0.0.0", port=port)
+
+    # Off by default: the reloader watches the filesystem, which costs memory a
+    # 512 MB instance does not have. Without it, editing code under a running
+    # server leaves the old code executing -- restart, or set RELOAD=1.
+    reload = os.environ.get("RELOAD") == "1"
+
+    uvicorn.run("src.api.server:app", host="0.0.0.0", port=port, reload=reload)

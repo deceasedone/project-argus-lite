@@ -13,9 +13,12 @@ __pycache__/
 .vscode/
 .idea/
 
-ui/argus-lite-ui/node_modules/
-ui/argus-lite-ui/.next/
+# The frontend deploys separately; none of it belongs in the API image.
+ui/
 
 *.log
 tests/
+scripts/
 README.md
+requirements-dev.txt
+.github/

@@ -1,5 +1,7 @@
+# Runtime dependencies only. Test tooling lives in requirements-dev.txt so it
+# stays out of the production image.
+
 # Orchestration & AI
-langchain>=0.2.0
 langchain-core>=0.2.0
 langgraph>=0.2.0
 # NVIDIA NIM and OpenRouter are OpenAI-wire compatible, so langchain-openai
@@ -17,18 +19,10 @@ yfinance>=0.2.40
 google-genai>=1.0
 numpy>=1.26
 
-
 # Backend API
 fastapi>=0.111.0
 uvicorn>=0.30.0
 
-# Data Validation & Config
+# Config. pydantic-settings reads .env itself (it pulls in python-dotenv).
 pydantic>=2.7.0
 pydantic-settings>=2.2.1
-
-# Environment & Utilities
-python-dotenv>=1.0.1
-
-# Tests
-pytest>=8.0.0
-httpx>=0.27.0
