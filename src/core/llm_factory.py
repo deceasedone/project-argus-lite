@@ -36,6 +36,9 @@ from langchain_core.runnables import Runnable
 from pydantic import BaseModel
 
 from src.core.config import settings
+from src.core.log import get_logger
+
+log = get_logger(__name__)
 
 _KNOWN_PROVIDERS = ("gemini", "nvidia", "openrouter", "openai")
 
@@ -173,10 +176,10 @@ def _build(provider: str) -> Optional[BaseChatModel]:
         else:
             return None
     except ImportError as exc:
-        print(f"-> Provider '{provider}' unavailable (missing package): {exc}")
+        log.warning(f"Provider '{provider}' unavailable (missing package): {exc}")
         return None
     except Exception as exc:
-        print(f"-> Provider '{provider}' failed to initialise: {exc}")
+        log.warning(f"Provider '{provider}' failed to initialise: {exc}")
         return None
 
     _model_cache[cache_key] = llm
@@ -198,8 +201,8 @@ def provider_chain() -> List[str]:
         # because it only applies to whichever provider matches LLM_PROVIDER.
         if not _warned_unknown_primary:
             _warned_unknown_primary = True
-            print(
-                f"-> WARNING: LLM_PROVIDER='{settings.LLM_PROVIDER}' is not a supported "
+            log.warning(
+                f"LLM_PROVIDER='{settings.LLM_PROVIDER}' is not a supported "
                 f"provider ({', '.join(_KNOWN_PROVIDERS)}). MODEL_NAME is being IGNORED; "
                 f"each provider falls back to its own *_MODEL setting. Fix .env."
             )
@@ -250,7 +253,7 @@ def get_structured_llm(schema: Type[BaseModel]) -> Runnable:
         except Exception as exc:
             # A provider that cannot bind this schema is skipped rather than
             # taking down the chain.
-            print(f"-> Provider '{provider}' cannot bind structured output: {exc}")
+            log.warning(f"Provider '{provider}' cannot bind structured output: {exc}")
 
     if not bound:
         raise ValueError("No provider could bind structured output for this schema.")
@@ -317,13 +320,13 @@ def preflight() -> Dict[str, str]:
             elif chosen != configured:
                 _resolved_models[provider] = chosen
                 notes[provider] = f"'{configured}' unavailable -> using '{chosen}'"
-                print(f"-> PREFLIGHT: {provider} model '{configured}' is unavailable. Using '{chosen}'.")
-                print(f"   Update the matching *_MODEL in .env to make this permanent.")
+                log.warning(f"PREFLIGHT: {provider} model '{configured}' is unavailable. Using '{chosen}'.")
+                log.info(f"Update the matching *_MODEL in .env to make this permanent.")
             else:
                 notes[provider] = f"'{configured}' ok"
         except Exception as exc:
             notes[provider] = f"catalogue check skipped: {exc}"
-            print(f"-> PREFLIGHT: could not list {provider} models ({exc}). Keeping '{configured}'.")
+            log.info(f"PREFLIGHT: could not list {provider} models ({exc}). Keeping '{configured}'.")
 
     # Gemini needs no catalogue lookup: the configured default is a "-latest"
     # alias, which Google repoints as models are superseded. That is the whole

@@ -13,6 +13,9 @@ import time
 from typing import List, Optional
 
 from src.core.config import settings
+from src.core.log import get_logger
+
+log = get_logger(__name__)
 
 TASK_DOCUMENT = "RETRIEVAL_DOCUMENT"
 TASK_QUERY = "RETRIEVAL_QUERY"
@@ -46,7 +49,7 @@ def _get_client():
 
         _client = genai.Client(api_key=key)
     except Exception as exc:
-        print(f"-> Article retrieval unavailable: {exc}")
+        log.warning(f"Article retrieval unavailable: {exc}")
         _client = None
     return _client
 
@@ -75,7 +78,7 @@ def embed(texts: List[str], task: str = TASK_DOCUMENT) -> Optional[List[List[flo
         try:
             response = _embed_batch(client, batch, config)
         except Exception as exc:
-            print(f"-> Embedding failed: {str(exc)[:160]}")
+            log.warning(f"Embedding failed: {str(exc)[:160]}")
             return None
         vectors.extend(response)
 
@@ -92,7 +95,7 @@ def _embed_batch(client, batch: List[str], config) -> List[List[float]]:
     except Exception as exc:
         if "429" not in str(exc) and "RESOURCE_EXHAUSTED" not in str(exc):
             raise
-        print(f"-> Embedding rate-limited, retrying in {_RETRY_WAIT_SECONDS}s")
+        log.warning(f"Embedding rate-limited, retrying in {_RETRY_WAIT_SECONDS}s")
         time.sleep(_RETRY_WAIT_SECONDS)
         response = client.models.embed_content(
             model=settings.EMBEDDING_MODEL, contents=batch, config=config

@@ -3,6 +3,9 @@ from typing import List, Dict, Any
 from langchain_core.prompts import ChatPromptTemplate
 from src.core.llm_factory import get_structured_llm
 from src.state.state import ResearchState
+from src.core.log import get_logger
+
+log = get_logger(__name__)
 
 # 1. Define the Structured Output Schema
 class ResearchPlan(BaseModel):
@@ -15,7 +18,7 @@ def planner_node(state: ResearchState) -> Dict[str, Any]:
     """
     The Planner Agent: Breaks down the user's complex query into a systematic research plan.
     """
-    print("--- PLANNER AGENT: Generating Research Plan ---")
+    log.info("PLANNER AGENT: Generating Research Plan")
     
     query = state.get("query")
     feedback = state.get("feedback")

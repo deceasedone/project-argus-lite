@@ -3,20 +3,23 @@ from langchain_core.prompts import ChatPromptTemplate
 from src.core.llm_factory import get_llm
 from src.core.messages import message_text
 from src.state.state import ResearchState
+from src.core.log import get_logger
+
+log = get_logger(__name__)
 
 def fact_checker_node(state: ResearchState) -> Dict[str, Any]:
-    print("--- FACT CHECKER AGENT: Verifying Raw Data ---")
+    log.info("FACT CHECKER AGENT: Verifying Raw Data")
     
     research_data = state.get("research_data",[])
     
     # If no data yet, just pass
     if not research_data:
-        print("-> No research data to fact-check")
+        log.info("No research data to fact-check")
         return {"verified_facts": ""}
 
     llm = get_llm()
     raw = "\n\n".join(research_data)
-    print(f"-> Fact-checking {len(research_data)} research items ({len(raw)} chars)")
+    log.info(f"Fact-checking {len(research_data)} research items ({len(raw)} chars)")
     
     prompt = ChatPromptTemplate.from_messages([
         ("system", "You are a strict Fact-Checker. Read the raw research data. "
@@ -28,7 +31,7 @@ def fact_checker_node(state: ResearchState) -> Dict[str, Any]:
     try:
         result = (prompt | llm).invoke({"raw": raw})
         checked_content = message_text(result)
-        print(f"-> Fact-checking completed ({len(checked_content)} chars)")
+        log.info(f"Fact-checking completed ({len(checked_content)} chars)")
         
         # Written to `verified_facts`, NOT `research_data`. The latter has an
         # operator.add reducer, so returning it here would append the cleaned
@@ -36,6 +39,5 @@ def fact_checker_node(state: ResearchState) -> Dict[str, Any]:
         # the bug this split fixes.
         return {"verified_facts": checked_content}
     except Exception as e:
-        print(f"-> ERROR during fact-checking: {e}")
-        print(f"-> Downstream nodes will fall back to the raw research data")
+        log.warning(f"Fact-checking failed; downstream nodes will use the raw research: {e}")
         return {"verified_facts": ""}
