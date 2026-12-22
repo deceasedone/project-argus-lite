@@ -75,8 +75,9 @@ def _research_step(
     log.info(f"Researching: {step}")
     used_sources: List[Dict[str, Any]] = []
 
-    passages: List[Passage] = []
-    if articles and articles.is_searchable:
+    # [] means nothing relevant was found; None means the search itself failed.
+    passages: Optional[List[Passage]] = []
+    if articles:
         passages = articles.search(step, k=settings.RAG_TOP_K)
         if passages:
             log.info(f"{len(passages)} passage(s) from user articles "
@@ -87,9 +88,11 @@ def _research_step(
         used_sources.extend(
             {"title": p.title, "url": p.url, "kind": "article"} for p in passages
         )
-    elif articles and not articles.is_searchable:
-        # Embeddings unavailable: use the article text verbatim rather than
-        # silently ignoring what the user provided.
+    elif articles and passages is None:
+        # Embeddings unavailable, either since indexing or just for this query:
+        # use the article text verbatim rather than silently ignoring what the
+        # user provided.
+        log.warning(f"Article search unavailable; using article text verbatim for: {step}")
         article_block = articles.all_text()
         used_sources.extend({"title": url, "url": url, "kind": "article"} for url in articles.sources)
     else:

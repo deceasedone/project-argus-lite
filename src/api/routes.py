@@ -104,7 +104,7 @@ class RunRequest(BaseModel):
     thread_id: str
     engine: Engine = "research"
     # The plan as the user approved it, possibly edited or trimmed.
-    plan: List[str] = Field(min_length=1, max_length=12)
+    plan: List[str] = Field(min_length=1, max_length=settings.MAX_APPROVED_STEPS)
 
 
 class CancelRequest(BaseModel):

@@ -24,6 +24,15 @@ _NOT_TICKERS = {
 }
 
 
+def _ticker_plan(tickers: List[str]) -> Dict[str, Any]:
+    """One step per ticker, capped at what /run accepts: a longer plan could
+    never be approved."""
+    limit = settings.MAX_APPROVED_STEPS
+    if len(tickers) > limit:
+        log.warning(f"{len(tickers)} tickers requested; keeping the first {limit}")
+    return {"plan": tickers[:limit], "feedback": ""}
+
+
 def finance_planner_node(state: ResearchState) -> Dict[str, Any]:
     log.info("FINANCE PLANNER: Extracting Tickers")
     query = state.get("query") or "No query provided"
@@ -41,7 +50,7 @@ def finance_planner_node(state: ResearchState) -> Dict[str, Any]:
         tickers = [t.strip().upper() for t in result.steps if t and t.strip()]
         if tickers:
             log.info(f"Tickers from planner: {tickers}")
-            return {"plan": tickers, "feedback": ""}
+            return _ticker_plan(tickers)
         log.info("Planner returned no tickers, falling through to regex extraction")
     except Exception as e:
         log.warning(f"Structured ticker extraction failed, falling back to regex: {e}")
@@ -52,7 +61,7 @@ def finance_planner_node(state: ResearchState) -> Dict[str, Any]:
 
     if tickers:
         log.info(f"Extracted tickers via regex: {tickers}")
-        return {"plan": tickers, "feedback": ""}
+        return _ticker_plan(tickers)
 
     # Last resort: plain-text LLM call, no structure required.
     fallback_prompt = ChatPromptTemplate.from_messages([
@@ -68,7 +77,7 @@ def finance_planner_node(state: ResearchState) -> Dict[str, Any]:
         if t.strip() and 1 <= len(t.strip()) <= 5 and t.strip().isalpha()
     ]
     log.info(f"Extracted tickers via LLM: {tickers}")
-    return {"plan": tickers, "feedback": ""}
+    return _ticker_plan(tickers)
 
 
 def finance_researcher_node(state: ResearchState) -> Dict[str, Any]:

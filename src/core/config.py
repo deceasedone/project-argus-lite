@@ -44,6 +44,15 @@ class Settings(BaseSettings):
     # neither can spin until LangGraph's recursion limit trips.
     MAX_REVISIONS: int = 2
 
+    # Most steps kept from a plan the Planner writes. The prompt asks for 3 to 5,
+    # but a prompt is a request, not a guarantee, and plans written during a
+    # revision round run without a human approving them.
+    MAX_PLAN_STEPS: int = 5
+
+    # Most steps /run accepts. Higher than the above because a user may add
+    # steps of their own, and a finance plan has one step per ticker.
+    MAX_APPROVED_STEPS: int = 12
+
     # Plan steps the Researcher works on at once. Each step is a web search plus
     # an LLM call, so running them concurrently cuts that node's wall-clock time
     # roughly by this factor. Kept low because every provider here is on a free

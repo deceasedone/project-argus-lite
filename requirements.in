@@ -1,0 +1,33 @@
+# Direct runtime dependencies. EDIT THIS FILE, not requirements.txt, then
+# regenerate the pinned list (needs `pip install uv`):
+#
+#   uv pip compile requirements.in --universal --python-version 3.11.5 --no-header --no-annotate -o requirements.txt
+#
+# Add --upgrade to move everything to current versions. Test tooling lives in
+# requirements-dev.txt so it stays out of the production image.
+
+# Orchestration & AI
+langchain-core>=0.2.0
+langgraph>=0.2.0
+# NVIDIA NIM and OpenRouter are OpenAI-wire compatible, so langchain-openai
+# serves all three via a base_url override -- no per-provider SDK needed.
+langchain-openai>=0.1.8
+langchain-google-genai>=1.0.3
+
+# Tools
+tavily-python>=0.3.3
+yfinance>=0.2.40
+
+# Article grounding: Gemini embeddings + exact vector search over a handful of
+# user-supplied pages. No torch, no vector DB -- the index is per-run and lives
+# in process memory.
+google-genai>=1.0
+numpy>=1.26
+
+# Backend API
+fastapi>=0.111.0
+uvicorn>=0.30.0
+
+# Config. pydantic-settings reads .env itself (it pulls in python-dotenv).
+pydantic>=2.7.0
+pydantic-settings>=2.2.1

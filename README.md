@@ -6,14 +6,14 @@
 ## 📖 Overview
 **Project Argus Lite** is a multi-agent AI system that plans, executes, and synthesizes research and financial analysis.
 
-Instead of relying on unpredictable AI loops, Argus uses **state-machine orchestration (LangGraph)** to route work deterministically between specialised agents — Planner, Researcher, Fact-Checker, Reviewer, Formatter. The graph pauses after planning so a **human approves or edits the plan** before any tokens are spent, then streams each agent's progress to the browser over SSE. The backend is a containerised **FastAPI** service; the frontend is **Next.js**.
+Instead of relying on unpredictable AI loops, Argus uses **state-machine orchestration (LangGraph)** to route work deterministically between specialised agents — Planner, Researcher, Fact-Checker, Reviewer, Formatter. The graph pauses after planning so a **human approves or edits the plan** before the expensive research steps run, then streams each agent's progress to the browser over SSE. The backend is a containerised **FastAPI** service; the frontend is **Next.js**.
 
 ## 🏗️ Architecture & Tech Stack
 * **Orchestration:** LangGraph (stateful, cyclic agent routing, checkpointed)
 * **Backend API:** FastAPI (application factory, Pydantic validation, SSE streaming)
 * **LLM Layer:** Gemini / NVIDIA NIM / OpenRouter / OpenAI, with **automatic cross-provider failover**
 * **Data Tools:** Tavily (web search and page extraction), `yfinance` (market data)
-* **Frontend:** Next.js 14 + Tailwind
+* **Frontend:** Next.js 15 + Tailwind
 * **Infrastructure:** Docker, GitHub Actions CI
 
 ## ✨ Features
@@ -70,6 +70,8 @@ Every model, search and embedding call is stubbed, so the suite runs offline and
 pip install -r requirements-dev.txt
 pytest -q
 ```
+Python dependencies are pinned in `requirements.txt`, which is generated from `requirements.in` (the command is at the top of that file).
+
 CI runs the backend tests, the frontend typecheck, lint and production build, and a Docker image build on every push.
 
 What the stubbed suite cannot catch — a retired model id, a provider whose structured output fails only for some prompts — is what `scripts/check_providers.py` and the startup preflight are for.

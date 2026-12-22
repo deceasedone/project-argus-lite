@@ -1,6 +1,7 @@
 from pydantic import BaseModel, Field
 from typing import List, Dict, Any
 from langchain_core.prompts import ChatPromptTemplate
+from src.core.config import settings
 from src.core.llm_factory import get_structured_llm
 from src.state.state import ResearchState
 from src.core.log import get_logger
@@ -48,7 +49,12 @@ def planner_node(state: ResearchState) -> Dict[str, Any]:
     # 5. Execute the chain
     result: ResearchPlan = chain.invoke({"query": query})
     
+    steps = result.steps
+    if len(steps) > settings.MAX_PLAN_STEPS:
+        log.info(f"Planner wrote {len(steps)} steps; keeping the first {settings.MAX_PLAN_STEPS}")
+        steps = steps[:settings.MAX_PLAN_STEPS]
+
     # 6. Return the dictionary to update the State's 'plan' field.
     # `feedback` is cleared here: it has been folded into this plan, and leaving
     # it set would keep contaminating every later planning round.
-    return {"plan": result.steps, "feedback": ""}
+    return {"plan": steps, "feedback": ""}

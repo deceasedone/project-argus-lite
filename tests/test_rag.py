@@ -226,7 +226,7 @@ def test_index_without_embeddings_keeps_the_text(monkeypatch):
 
     assert added == 1
     assert index.is_searchable is False
-    assert index.search("anything", k=3) == []
+    assert index.search("anything", k=3) is None  # could not search, not "no match"
     assert "important article text" in index.all_text()
 
 
@@ -590,3 +590,73 @@ def test_finance_tools_degrade_without_raising(monkeypatch):
     assert "Error fetching stock info" in text and sources == []
     text, sources = ft.get_stock_news("AAA")
     assert "Error fetching news" in text and sources == []
+
+
+# --------------------------------------------------------------------------- #
+# Long articles, and embeddings failing part-way through a run
+# --------------------------------------------------------------------------- #
+
+def test_long_article_is_sampled_from_start_to_end(embedder, monkeypatch):
+    """Taking the first N chunks would never index the end of a long article."""
+    monkeypatch.setattr(settings, "RAG_MAX_CHUNKS", 6)
+    index = ArticleIndex()
+    index.add([make_source("https://a.com", " ".join(f"w{i}" for i in range(9000)))])
+
+    starts = [int(text.split()[0][1:]) for text in index._texts]
+    assert len(starts) == 6
+    assert starts[0] == 0
+    assert index._texts[-1].split()[-1] == "w8999"
+    gaps = [b - a for a, b in zip(starts, starts[1:])]
+    assert max(gaps) - min(gaps) <= 200, "samples should be evenly spaced"
+
+
+def test_article_within_budget_keeps_every_chunk(embedder):
+    text = " ".join(f"w{i}" for i in range(1000))
+    index = ArticleIndex()
+    index.add([make_source("https://a.com", text)])
+    assert index._texts == [c.text for c in chunk_text(text)]
+
+
+def test_failed_query_embedding_falls_back_to_article_text(embedder, monkeypatch):
+    """Indexing worked, then embeddings went down before this step's query."""
+    from src.agents.researcher import researcher_node
+
+    seen, _calls = _capture_researcher(monkeypatch)
+    index = ArticleIndex()
+    index.add([make_source("https://a.com", "important article text", "T")])
+    article_index.put("t-late", index)
+    monkeypatch.setattr(embeddings, "embed", lambda texts, task=None: None)
+
+    out = researcher_node(
+        {"plan": ["step"], "sources_only": False},
+        {"configurable": {"thread_id": "t-late"}},
+    )
+
+    assert "important article text" in seen["articles"]
+    assert "https://a.com" in [s["url"] for s in out["used_sources"]]
+
+
+def test_no_match_is_not_treated_as_a_failure(embedder, monkeypatch):
+    """Searchable but nothing relevant: do not dump the whole article in."""
+    from src.agents.researcher import researcher_node
+
+    monkeypatch.setattr(settings, "RAG_MIN_SCORE", 0.99)
+    seen, _calls = _capture_researcher(monkeypatch)
+    index = ArticleIndex()
+    index.add([make_source("https://a.com", "completely unrelated vocabulary")])
+    article_index.put("t-nomatch", index)
+
+    researcher_node({"plan": ["step"]}, {"configurable": {"thread_id": "t-nomatch"}})
+    assert seen["articles"] == "(none provided)"
+
+
+def test_all_text_includes_every_article(monkeypatch):
+    """One long article must not push the others out of the fallback text."""
+    monkeypatch.setattr(embeddings, "embed", lambda texts, task=None: None)
+    long_text = " ".join(f"w{i}" for i in range(20000))
+    index = ArticleIndex()
+    index.add([make_source(f"https://a{i}.com", long_text, f"Title{i}") for i in range(5)])
+
+    text = index.all_text()
+    assert len(text) <= 12000
+    assert all(f"[Title{i}]" in text for i in range(5))

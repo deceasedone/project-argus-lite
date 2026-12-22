@@ -17,7 +17,7 @@ import numpy as np
 
 from src.core.config import settings
 from src.rag import embeddings
-from src.rag.chunking import chunk_text
+from src.rag.chunking import Chunk, chunk_text
 from src.rag.extract import Source
 
 
@@ -67,7 +67,7 @@ class ArticleIndex:
 
         for source in usable:
             chunks = chunk_text(source.text, target_words=settings.RAG_CHUNK_WORDS)
-            chunks = [c for c in chunks if c.text.strip()][:per_source]
+            chunks = _sample_evenly([c for c in chunks if c.text.strip()], per_source)
             source.chunks = len(chunks)
             for chunk in chunks:
                 pending_text.append(chunk.text)
@@ -93,19 +93,27 @@ class ArticleIndex:
         self._titles.extend(pending_title)
         return len(pending_text)
 
-    def search(self, query: str, k: int = 4) -> List[Passage]:
-        """Top-k passages by cosine similarity. Empty list if not searchable."""
-        if not self.is_searchable:
+    def search(self, query: str, k: int = 4) -> Optional[List[Passage]]:
+        """Top-k passages by cosine similarity.
+
+        An empty list means nothing relevant was found. None means the search
+        could not be done at all (embeddings unavailable), and the caller
+        should fall back to all_text(). Conflating the two silently dropped the
+        user's articles whenever embeddings failed after indexing.
+        """
+        if not self._texts:
             return []
+        if not self.is_searchable:
+            return None
 
         vectors = embeddings.embed([query], task=embeddings.TASK_QUERY)
         if not vectors:
-            return []
+            return None
 
         query_vector = _normalise(vectors[0])
         if query_vector.shape[0] != self._matrix.shape[1]:
             # EMBEDDING_DIM changed between indexing and querying.
-            return []
+            return None
 
         # Vectors are normalised on both sides, so the dot product IS cosine.
         scores = self._matrix @ query_vector
@@ -122,16 +130,39 @@ class ArticleIndex:
         ]
 
     def all_text(self, limit_chars: int = 12000) -> str:
-        """Every chunk, joined. The fallback when embeddings are unavailable."""
-        out: List[str] = []
-        used = 0
-        for text, title in zip(self._texts, self._titles):
-            block = f"[{title}]\n{text}"
-            if used + len(block) > limit_chars:
-                break
-            out.append(block)
-            used += len(block)
-        return "\n\n".join(out)
+        """Article text, joined. The fallback when embeddings are unavailable.
+
+        The limit is split evenly, so one long article cannot push the others
+        out of the prompt.
+        """
+        by_url: Dict[str, List[str]] = {}
+        titles: Dict[str, str] = {}
+        for text, url, title in zip(self._texts, self._urls, self._titles):
+            by_url.setdefault(url, []).append(text)
+            titles[url] = title
+        if not by_url:
+            return ""
+
+        separator = "\n\n"
+        share = limit_chars // len(by_url) - len(separator)
+        return separator.join(
+            f"[{titles[url]}]\n{separator.join(texts)}"[: max(share, 0)]
+            for url, texts in by_url.items()
+        )
+
+
+def _sample_evenly(chunks: List[Chunk], limit: int) -> List[Chunk]:
+    """At most `limit` chunks, spread from the first to the last.
+
+    Taking the first `limit` instead would mean the end of a long article,
+    usually where its conclusions are, is never indexed.
+    """
+    if len(chunks) <= limit:
+        return chunks
+    if limit == 1:
+        return chunks[:1]
+    last = len(chunks) - 1
+    return [chunks[i * last // (limit - 1)] for i in range(limit)]
 
 
 def _normalise(vector: Sequence[float]) -> np.ndarray:
